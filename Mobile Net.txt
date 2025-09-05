@@ -1,0 +1,129 @@
+import tensorflow as tf
+from tensorflow.keras.preprocessing.image import ImageDataGenerator
+from tensorflow.keras.applications import MobileNet
+from tensorflow.keras.layers import GlobalAveragePooling2D, Dense
+
+
+train_datagen = ImageDataGenerator(rescale=1./255)
+test_datagen = ImageDataGenerator(rescale=1./255)
+
+train_generator = train_datagen.flow_from_directory(
+    '/kaggle/input/datasetskincancer-soumikdas/New Data Set/train',
+    target_size=(224, 224),
+    batch_size=32,
+    class_mode='categorical'
+)
+
+test_generator = test_datagen.flow_from_directory(
+    '/kaggle/input/datasetskincancer-soumikdas/New Data Set/test',
+    target_size=(224, 224),
+    batch_size=32,
+    class_mode='categorical'
+)
+
+
+base_model = MobileNet(weights='imagenet', include_top=False, input_shape=(224, 224, 3))
+
+
+num_classes = 2
+
+x = base_model.output
+x = GlobalAveragePooling2D()(x)
+x = Dense(512, activation='relu')(x)
+x = Dense(512, activation='relu')(x)
+x = Dense(512, activation='relu')(x)
+x = Dense(512, activation='relu')(x)
+predictions = Dense(num_classes, activation='softmax')(x)
+
+model = tf.keras.Model(inputs=base_model.input, outputs=predictions)
+
+
+
+model.compile(optimizer='adam', loss='categorical_crossentropy', metrics=['accuracy'])
+
+
+model.fit(train_generator, epochs=10, validation_data=test_generator)
+
+
+# Make predictions on the testing dataset
+predictions = model.predict(test_generator)
+
+# Get the class labels for each prediction
+predicted_classes = tf.argmax(predictions, axis=1)
+
+# Get the true labels from the test generator
+true_classes = test_generator.classes
+
+# Evaluate accuracy
+accuracy = tf.reduce_mean(tf.cast(tf.equal(predicted_classes, true_classes), tf.float32))
+print(f'Test accuracy: {accuracy.numpy()}')
+
+
+from sklearn.metrics import confusion_matrix, classification_report
+import numpy as np
+
+# Get the predicted classes as integers
+predicted_classes_int = predicted_classes.numpy()
+
+# Get the true classes
+true_classes = test_generator.classes
+
+# Compute confusion matrix
+conf_matrix = confusion_matrix(true_classes, predicted_classes_int)
+
+print("Confusion Matrix:")
+print(conf_matrix)
+
+# Calculate classification report
+class_report = classification_report(true_classes, predicted_classes_int, target_names=test_generator.class_indices.keys())
+print("\nClassification Report:")
+print(class_report)
+
+
+import seaborn as sns
+import matplotlib.pyplot as plt
+from sklearn.metrics import confusion_matrix
+import numpy as np
+
+# Assuming you have computed the confusion matrix (conf_matrix) as shown in the previous response
+
+# Get the class labels
+class_labels = list(test_generator.class_indices.keys())
+
+# Create a Seaborn heatmap
+plt.figure(figsize=(8, 6))
+sns.heatmap(conf_matrix, annot=True, fmt='d', cmap='Blues', xticklabels=class_labels, yticklabels=class_labels)
+plt.title('Confusion Matrix')
+plt.xlabel('Predicted Labels')
+plt.ylabel('True Labels')
+plt.show()
+
+
+from sklearn.metrics import roc_curve, auc, accuracy_score, confusion_matrix
+
+# Assuming you have already computed the predicted classes and true classes as shown in previous responses
+
+# Calculate ROC curve
+fpr, tpr, thresholds = roc_curve(true_classes, predictions[:, 1])
+roc_auc = auc(fpr, tpr)
+
+# Plot ROC curve
+plt.figure(figsize=(8, 6))
+plt.plot(fpr, tpr, color='darkorange', lw=2, label='ROC curve (area = {:.2f})'.format(roc_auc))
+plt.plot([0, 1], [0, 1], color='navy', lw=2, linestyle='--')
+plt.xlabel('False Positive Rate')
+plt.ylabel('True Positive Rate')
+plt.title('Receiver Operating Characteristic (ROC) Curve')
+plt.legend(loc='lower right')
+plt.show()
+
+# Calculate sensitivity, specificity, and accuracy
+tn, fp, fn, tp = confusion_matrix(true_classes, predicted_classes_int).ravel()
+
+sensitivity = tp / (tp + fn)
+specificity = tn / (tn + fp)
+accuracy = accuracy_score(true_classes, predicted_classes_int)
+
+print("Sensitivity (True Positive Rate): {:.4f}".format(sensitivity))
+print("Specificity (True Negative Rate): {:.4f}".format(specificity))
+print("Accuracy: {:.4f}".format(accuracy))
